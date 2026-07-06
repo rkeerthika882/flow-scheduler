@@ -1,0 +1,441 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Flow — Smart Event Scheduler</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0a0d1a;
+    --glass:rgba(255,255,255,0.06);
+    --glass-border:rgba(255,255,255,0.12);
+    --violet:#7c5cfc;
+    --cyan:#22d3ee;
+    --amber:#ffb86b;
+    --red:#ff6b6b;
+    --text:#eef0fa;
+    --muted:#9aa1c2;
+  }
+  *{margin:0;padding:0;box-sizing:border-box;}
+  body{
+    background:
+      radial-gradient(circle at 15% 10%, rgba(124,92,252,0.22), transparent 45%),
+      radial-gradient(circle at 85% 20%, rgba(34,211,238,0.16), transparent 40%),
+      var(--bg);
+    color:var(--text);
+    font-family:'Inter',sans-serif;
+    min-height:100vh;
+    padding:40px 6% 80px;
+  }
+  .mono{font-family:'JetBrains Mono',monospace;}
+  .display{font-family:'Space Grotesk',sans-serif;}
+
+  header{text-align:center;margin-bottom:40px;}
+  .eyebrow{
+    display:inline-flex;align-items:center;gap:8px;
+    font-family:'JetBrains Mono',monospace;font-size:0.75rem;
+    color:var(--cyan);border:1px solid var(--glass-border);
+    padding:6px 14px;border-radius:100px;background:var(--glass);
+    margin-bottom:18px;
+  }
+  .dot{width:6px;height:6px;border-radius:50%;background:var(--cyan);box-shadow:0 0 8px var(--cyan);}
+  h1{font-size:2.4rem;font-weight:700;letter-spacing:-0.5px;margin-bottom:8px;}
+  h1 span{background:linear-gradient(135deg,var(--violet),var(--cyan));-webkit-background-clip:text;background-clip:text;color:transparent;}
+  header p{color:var(--muted);font-size:0.95rem;}
+
+  .layout{
+    max-width:1100px;margin:0 auto;
+    display:grid;grid-template-columns:340px 1fr;gap:26px;
+  }
+
+  .panel{
+    background:var(--glass);border:1px solid var(--glass-border);
+    border-radius:20px;padding:26px;backdrop-filter:blur(20px);
+  }
+  .panel h2{font-size:1.05rem;margin-bottom:20px;font-weight:600;}
+
+  label{display:block;font-size:0.78rem;color:var(--muted);margin-bottom:6px;margin-top:16px;}
+  input, select{
+    width:100%;padding:11px 14px;border-radius:10px;
+    background:rgba(255,255,255,0.05);border:1px solid var(--glass-border);
+    color:var(--text);font-size:0.9rem;font-family:'Inter',sans-serif;
+    outline:none;
+  }
+  input:focus, select:focus{border-color:var(--violet);}
+  input[type="date"], input[type="time"]{color-scheme:dark;}
+
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:12px;}
+
+  .btn-primary{
+    margin-top:22px;width:100%;
+    background:linear-gradient(135deg,var(--violet),var(--cyan));
+    color:#0a0d1a;font-weight:600;padding:13px;border-radius:12px;
+    border:none;font-size:0.92rem;cursor:pointer;
+    box-shadow:0 8px 24px rgba(124,92,252,0.3);
+    transition:transform .2s;
+  }
+  .btn-primary:hover{transform:translateY(-2px);}
+
+  #warning{
+    margin-top:14px;padding:10px 14px;border-radius:10px;
+    background:rgba(255,107,107,0.12);border:1px solid rgba(255,107,107,0.35);
+    color:var(--red);font-size:0.82rem;display:none;
+  }
+
+  .events-header{display:flex;justify-content:space-between;align-items:center;margin-bottom:18px;}
+  .count{font-family:'JetBrains Mono',monospace;font-size:0.78rem;color:var(--muted);}
+
+  .day-group{margin-bottom:22px;}
+  .day-label{
+    font-family:'JetBrains Mono',monospace;font-size:0.75rem;color:var(--cyan);
+    margin-bottom:10px;letter-spacing:0.5px;
+  }
+
+  .event-card{
+    display:flex;align-items:center;gap:14px;
+    padding:16px 18px;border-radius:14px;
+    background:rgba(255,255,255,0.04);
+    border:1px solid var(--glass-border);
+    margin-bottom:10px;position:relative;
+    transition:transform .2s, border-color .2s;
+  }
+  .event-card:hover{transform:translateX(3px);}
+  .event-card.conflict{border-color:rgba(255,107,107,0.5);background:rgba(255,107,107,0.06);}
+
+  .time-block{
+    text-align:center;min-width:64px;
+    font-family:'JetBrains Mono',monospace;
+  }
+  .time-block .t1{font-size:0.85rem;color:var(--text);font-weight:500;}
+  .time-block .t2{font-size:0.7rem;color:var(--muted);}
+
+  .bar{width:3px;height:36px;border-radius:3px;background:linear-gradient(180deg,var(--violet),var(--cyan));}
+  .event-card.conflict .bar{background:var(--red);}
+
+  .event-info{flex:1;}
+  .event-info .title{font-size:0.95rem;font-weight:600;margin-bottom:3px;}
+  .event-info .loc{font-size:0.78rem;color:var(--muted);}
+  .conflict-tag{
+    font-family:'JetBrains Mono',monospace;font-size:0.68rem;
+    color:var(--red);background:rgba(255,107,107,0.15);
+    padding:3px 9px;border-radius:6px;
+  }
+  .del-btn{
+    background:none;border:none;color:var(--muted);cursor:pointer;
+    font-size:1.1rem;padding:4px 8px;border-radius:8px;
+  }
+  .del-btn:hover{color:var(--red);background:rgba(255,107,107,0.1);}
+
+  .empty{
+    text-align:center;padding:60px 20px;color:var(--muted);
+  }
+  .empty .icon{font-size:2.2rem;margin-bottom:12px;}
+
+  .suggest-box{
+    margin-top:26px;padding-top:24px;
+    border-top:1px solid var(--glass-border);
+  }
+  .btn-secondary{
+    margin-top:16px;width:100%;
+    background:var(--glass);border:1px solid var(--glass-border);
+    color:var(--text);font-weight:600;padding:12px;border-radius:12px;
+    font-size:0.88rem;cursor:pointer;backdrop-filter:blur(10px);
+    transition:border-color .2s;
+  }
+  .btn-secondary:hover{border-color:var(--amber);}
+  #suggestions{margin-top:16px;display:flex;flex-wrap:wrap;gap:10px;}
+  .slot-chip{
+    font-family:'JetBrains Mono',monospace;font-size:0.78rem;
+    padding:8px 14px;border-radius:100px;
+    background:rgba(255,184,107,0.12);border:1px solid rgba(255,184,107,0.35);
+    color:var(--amber);
+  }
+  .no-slots{color:var(--muted);font-size:0.85rem;}
+
+  .stats-bar{
+    max-width:1100px;margin:0 auto 32px;
+    display:grid;grid-template-columns:repeat(4,1fr);gap:16px;
+  }
+  .stat{
+    background:var(--glass);border:1px solid var(--glass-border);
+    border-radius:16px;padding:18px 20px;backdrop-filter:blur(16px);
+    text-align:center;
+  }
+  .stat .num{font-family:'Space Grotesk',sans-serif;font-size:1.6rem;font-weight:700;
+    background:linear-gradient(135deg,var(--violet),var(--cyan));
+    -webkit-background-clip:text;background-clip:text;color:transparent;}
+  .stat .lbl{font-size:0.72rem;color:var(--muted);margin-top:4px;letter-spacing:0.3px;}
+
+  @keyframes slideIn{
+    from{opacity:0;transform:translateY(8px);}
+    to{opacity:1;transform:translateY(0);}
+  }
+  .event-card{animation:slideIn .35s ease both;}
+
+  .cat-badge{
+    font-family:'JetBrains Mono',monospace;font-size:0.68rem;
+    padding:3px 9px;border-radius:6px;white-space:nowrap;
+  }
+  .cat-work{background:rgba(124,92,252,0.15);color:#a48cff;}
+  .cat-personal{background:rgba(34,211,238,0.15);color:#5eead4;}
+  .cat-health{background:rgba(255,184,107,0.15);color:var(--amber);}
+  .cat-social{background:rgba(255,107,157,0.15);color:#ff9fc2;}
+
+  @media(max-width:800px){
+    .stats-bar{grid-template-columns:repeat(2,1fr);}
+  }
+
+  @media(max-width:800px){
+    .layout{grid-template-columns:1fr;}
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="eyebrow"><span class="dot"></span> SMART SCHEDULING</div>
+  <h1 class="display">Flow<span> Smart Scheduler</span></h1>
+  <p>Add events, spot clashes instantly, and let Flow find your next free slot.</p>
+</header>
+
+<div class="stats-bar" id="statsBar"></div>
+
+<div class="layout">
+  <div class="panel">
+    <h2>New event</h2>
+    <label>Event title</label>
+    <input type="text" id="title" placeholder="Team standup">
+
+    <label>Location (optional)</label>
+    <input type="text" id="location" placeholder="Zoom / Room 204">
+
+    <label>Category</label>
+    <select id="category">
+      <option value="work">💼 Work</option>
+      <option value="personal">🌿 Personal</option>
+      <option value="health">💪 Health</option>
+      <option value="social">🎉 Social</option>
+    </select>
+
+    <label>Date</label>
+    <input type="date" id="date">
+
+    <div class="row2">
+      <div>
+        <label>Start time</label>
+        <input type="time" id="startTime">
+      </div>
+      <div>
+        <label>End time</label>
+        <input type="time" id="endTime">
+      </div>
+    </div>
+
+    <button class="btn-primary" onclick="addEvent()">+ Add event</button>
+    <div id="warning"></div>
+  </div>
+
+  <div class="panel">
+    <div class="events-header">
+      <h2 style="margin:0;">Your events</h2>
+      <span class="count mono" id="eventCount">0 events</span>
+    </div>
+    <div id="eventList"></div>
+
+    <div class="suggest-box">
+      <h2 style="font-size:0.95rem;">✨ Find a free slot</h2>
+      <div class="row2">
+        <div>
+          <label>On date</label>
+          <input type="date" id="suggestDate">
+        </div>
+        <div>
+          <label>Duration (mins)</label>
+          <input type="number" id="suggestDuration" value="30" min="10" step="5">
+        </div>
+      </div>
+      <button class="btn-secondary" onclick="suggestSlots()">Suggest free slots</button>
+      <div id="suggestions"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  const API = '/api/events';
+  let events = [];
+
+  function timeToMin(t){
+    const [h,m] = t.split(':').map(Number);
+    return h*60+m;
+  }
+  function fmtTime(t){
+    const [h,m] = t.split(':').map(Number);
+    const ap = h>=12 ? 'PM':'AM';
+    const hh = h%12===0 ? 12 : h%12;
+    return `${hh}:${String(m).padStart(2,'0')} ${ap}`;
+  }
+  function fmtDateLabel(dateStr){
+    const d = new Date(dateStr+'T00:00:00');
+    return d.toLocaleDateString('en-US',{weekday:'long', month:'short', day:'numeric'});
+  }
+
+  async function loadEvents(){
+    try{
+      const res = await fetch(API);
+      if(!res.ok) throw new Error('Failed to load events');
+      events = await res.json();
+    }catch(err){
+      console.error(err);
+      document.getElementById('eventList').innerHTML =
+        `<div class="empty"><div class="icon">⚠️</div>Couldn't reach the server. Is the backend running?</div>`;
+    }
+    render();
+  }
+
+  async function addEvent(){
+    const title = document.getElementById('title').value.trim();
+    const location = document.getElementById('location').value.trim();
+    const category = document.getElementById('category').value;
+    const date = document.getElementById('date').value;
+    const start = document.getElementById('startTime').value;
+    const end = document.getElementById('endTime').value;
+    const warn = document.getElementById('warning');
+
+    if(!title || !date || !start || !end){
+      warn.style.display='block';
+      warn.textContent = '⚠ Fill title, date, start and end time.';
+      return;
+    }
+    if(timeToMin(end) <= timeToMin(start)){
+      warn.style.display='block';
+      warn.textContent = '⚠ End time must be after start time.';
+      return;
+    }
+    warn.style.display='none';
+
+    try{
+      const res = await fetch(API, {
+        method:'POST',
+        headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({title, location, category, date, start, end})
+      });
+      if(!res.ok){
+        const errData = await res.json();
+        warn.style.display='block';
+        warn.textContent = '⚠ ' + (errData.error || 'Could not add event.');
+        return;
+      }
+      document.getElementById('title').value='';
+      document.getElementById('location').value='';
+      await loadEvents();
+    }catch(err){
+      warn.style.display='block';
+      warn.textContent = '⚠ Server error. Try again.';
+    }
+  }
+
+  async function deleteEvent(id){
+    try{
+      await fetch(`${API}/${id}`, { method:'DELETE' });
+      await loadEvents();
+    }catch(err){
+      console.error(err);
+    }
+  }
+
+  const catIcon = {work:'💼', personal:'🌿', health:'💪', social:'🎉'};
+
+  function renderStats(){
+    const bar = document.getElementById('statsBar');
+    const total = events.length;
+    const conflictCount = events.filter(e=>e.conflict).length;
+    const today = new Date().toISOString().split('T')[0];
+    const todayCount = events.filter(e=>e.date===today).length;
+    const days = new Set(events.map(e=>e.date)).size;
+
+    bar.innerHTML = `
+      <div class="stat"><div class="num">${total}</div><div class="lbl">TOTAL EVENTS</div></div>
+      <div class="stat"><div class="num">${todayCount}</div><div class="lbl">TODAY</div></div>
+      <div class="stat"><div class="num">${conflictCount}</div><div class="lbl">CLASHES</div></div>
+      <div class="stat"><div class="num">${days}</div><div class="lbl">DAYS PLANNED</div></div>
+    `;
+  }
+
+  function render(){
+    const list = document.getElementById('eventList');
+    const count = document.getElementById('eventCount');
+    count.textContent = `${events.length} event${events.length!==1?'s':''}`;
+    renderStats();
+
+    if(events.length===0){
+      list.innerHTML = `<div class="empty"><div class="icon">🗓️</div>No events yet. Add your first one to get started.</div>`;
+      return;
+    }
+
+    const sorted = [...events].sort((a,b)=> a.date===b.date ? timeToMin(a.start)-timeToMin(b.start) : a.date.localeCompare(b.date));
+
+    const groups = {};
+    sorted.forEach(e=>{
+      if(!groups[e.date]) groups[e.date]=[];
+      groups[e.date].push(e);
+    });
+
+    list.innerHTML = Object.keys(groups).sort().map(date=>{
+      const items = groups[date].map(e=>`
+        <div class="event-card ${e.conflict?'conflict':''}">
+          <div class="bar"></div>
+          <div class="time-block">
+            <div class="t1">${fmtTime(e.start)}</div>
+            <div class="t2">${fmtTime(e.end)}</div>
+          </div>
+          <div class="event-info">
+            <div class="title">${e.title}</div>
+            <div class="loc">${e.location || 'No location'}</div>
+          </div>
+          <span class="cat-badge cat-${e.category}">${catIcon[e.category]||''} ${e.category}</span>
+          ${e.conflict ? '<span class="conflict-tag">CLASH</span>' : ''}
+          <button class="del-btn" onclick="deleteEvent('${e._id}')">✕</button>
+        </div>
+      `).join('');
+      return `<div class="day-group"><div class="day-label">${fmtDateLabel(date)}</div>${items}</div>`;
+    }).join('');
+  }
+
+  async function suggestSlots(){
+    const date = document.getElementById('suggestDate').value;
+    const duration = parseInt(document.getElementById('suggestDuration').value, 10);
+    const box = document.getElementById('suggestions');
+
+    if(!date || !duration){
+      box.innerHTML = `<div class="no-slots">Pick a date and duration first.</div>`;
+      return;
+    }
+
+    try{
+      const res = await fetch(`${API}/suggest?date=${date}&duration=${duration}`);
+      const free = await res.json();
+
+      if(!res.ok){
+        box.innerHTML = `<div class="no-slots">${free.error || 'Could not fetch suggestions.'}</div>`;
+        return;
+      }
+      if(free.length===0){
+        box.innerHTML = `<div class="no-slots">No free slot of ${duration} min found between 8 AM–9 PM. Try a shorter duration.</div>`;
+        return;
+      }
+
+      box.innerHTML = free.map(slot=>
+        `<span class="slot-chip">${fmtTime(slot.start)} – ${fmtTime(slot.end)}</span>`
+      ).join('');
+    }catch(err){
+      box.innerHTML = `<div class="no-slots">Server error. Try again.</div>`;
+    }
+  }
+
+  loadEvents();
+</script>
+
+</body>
+</html>
